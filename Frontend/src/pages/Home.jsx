@@ -1,9 +1,9 @@
-import { useState } from "react";
-import { useEffect } from "react";
+import { useState, useEffect } from "react";
 import "./Home.css" 
 import { useNavigate } from "react-router-dom";
 import ifet_logo from "../assets/IFET Logo.png";
 import AICC_logo from "../assets/AICC-logos_transparent-removebg-preview.png";
+import { supabase } from "../supabaseClient";
 
 
 const Home = () => {
@@ -12,17 +12,8 @@ const Home = () => {
   const [labname, setLabname] = useState("");
 
   useEffect(() => {
-    const getname = async () => {
-      try {
-        const response = await fetch("https://aiml-attendance.onrender.com/home");
-        const data = await response.json();
-        setLabname(data.name);
-      } catch (error) {
-        console.error("Error fetching lab name:", error);
-      }
-    };
-
-    getname();
+    // Replaced backend /home fetch with static state
+    setLabname("Machine Learning");
   }, []);
 
 
@@ -35,20 +26,72 @@ const Home = () => {
       e.preventDefault();
 
       try {
-        const response = await fetch("https://aiml-attendance.onrender.com/register", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ regNumber, systemNo })
-        });
+        const trimmedRegNumber = String(regNumber).trim();
+        const { data: student, error: studentError } = await supabase
+          .from('student')
+          .select('student_name')
+          .eq('reg_no', trimmedRegNumber)
+          .maybeSingle();
 
-        const data = await response.json(); 
-        navigate("/status", { state: { name: data.name, status: data.status,number:data.regNumber,ttime:data.totaltime} });
-        setRegHistory(prev =>
-          prev.includes(regNumber) ? prev : [...prev, regNumber]
-        );
+        if (studentError) throw studentError;
+        
+        if (!student) {
+          alert("Student not found!");
+          return;
+        }
+
+        const { data: openEntry } = await supabase
+          .from('entry')
+          .select('*')
+          .eq('reg_no', trimmedRegNumber)
+          .eq('system_no', systemNo)
+          .is('out_time', null)
+          .limit(1)
+          .maybeSingle();
+
+        const nowIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
+        const currentDate = new Date(nowIST);
+
+        if (!openEntry) {
+          // CHECK-IN
+          const { error: insertError } = await supabase
+            .from('entry')
+            .insert({
+              reg_no: trimmedRegNumber,
+              name: student.student_name,
+              system_no: systemNo,
+              in_time: currentDate.toISOString(),
+              date_: currentDate.toISOString().split("T")[0]
+            });
+            
+          if(insertError) throw insertError;
+
+          navigate("/status", { state: { name: student.student_name, status: "Check-in", number: trimmedRegNumber, ttime: null } });
+        } else {
+          // CHECK-OUT
+          const inTime = new Date(openEntry.in_time);
+          const diffMs = currentDate - inTime;
+          // Format ms to HH:mm:ss
+          const totalTime = new Date(diffMs).toISOString().substring(11, 19);
+
+          const { error: updateError } = await supabase
+            .from('entry')
+            .update({
+              out_time: currentDate.toISOString(),
+              total_time: totalTime
+            })
+            .eq('id', openEntry.id);
+            
+          if(updateError) throw updateError;
+
+          navigate("/status", { state: { name: student.student_name, status: "Check-out", number: trimmedRegNumber, ttime: totalTime } });
+        }
+
+        setRegHistory(prev => prev.includes(trimmedRegNumber) ? prev : [...prev, trimmedRegNumber]);
 
       } catch (error) {
         console.error("Error:", error);
+        alert("Error during check-in/out: " + error.message);
       }
     };
     return (
