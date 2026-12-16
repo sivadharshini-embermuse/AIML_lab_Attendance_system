@@ -12,7 +12,7 @@ pipeline {
                     bat 'npm ci'
                 }
             }
-        }
+    }
 
     stage('Build React Application') {
         steps {
@@ -29,7 +29,5 @@ pipeline {
                 echo 'React build successful!'
             }
         }
-    }
-    
     }
 }
