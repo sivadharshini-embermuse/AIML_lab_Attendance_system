@@ -17,7 +17,7 @@ pipeline {
         stage('Install Dependencies') {
             steps {
                 dir('AIML_lab_Attendance_system-main/Frontend') {
-                    bat 'npm ci'
+                    bat 'npm install'
                 }
             }
         }
