@@ -16,7 +16,7 @@ pipeline {
 
         stage('Install Dependencies') {
             steps {
-                dir('AIML_lab_Attendance_system-main/Frontend') {
+                dir('Frontend') {
                     bat 'npm install'
                 }
             }
@@ -24,7 +24,7 @@ pipeline {
 
         stage('Build React Application') {
             steps {
-                dir('AIML_lab_Attendance_system-main/Frontend') {
+                dir('Frontend') {
                     bat 'npm run build'
                 }
             }
@@ -32,7 +32,7 @@ pipeline {
 
         stage('Verify Build') {
             steps {
-                dir('AIML_lab_Attendance_system-main/Frontend') {
+                dir('Frontend') {
                     bat 'if not exist dist\\index.html exit /b 1'
                     echo 'React application build successful!'
                 }
