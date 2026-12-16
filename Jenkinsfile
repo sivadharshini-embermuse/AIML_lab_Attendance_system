@@ -10,26 +10,32 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                checkout scm
+                echo 'GitHub repository checkout completed'
             }
         }
 
         stage('Install Dependencies') {
             steps {
-                bat 'npm ci'
+                dir('AIML_lab_Attendance_system-main/Frontend') {
+                    bat 'npm ci'
+                }
             }
         }
 
         stage('Build React Application') {
             steps {
-                bat 'npm run build'
+                dir('AIML_lab_Attendance_system-main/Frontend') {
+                    bat 'npm run build'
+                }
             }
         }
 
         stage('Verify Build') {
             steps {
-                bat 'if not exist dist\\index.html exit /b 1'
-                echo 'React build successful!'
+                dir('AIML_lab_Attendance_system-main/Frontend') {
+                    bat 'if not exist dist\\index.html exit /b 1'
+                    echo 'React application build successful!'
+                }
             }
         }
     }
