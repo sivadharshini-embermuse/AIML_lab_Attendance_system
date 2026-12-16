@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -6,8 +5,11 @@ pipeline {
         nodejs 'NodeJS-22'
     }
 
-    stages {
+    triggers {
+        pollSCM('H/5 * * * *')
+    }
 
+    stages {
         stage('Checkout') {
             steps {
                 echo 'GitHub repository checkout completed'
@@ -18,6 +20,14 @@ pipeline {
             steps {
                 dir('Frontend') {
                     bat 'npm install'
+                }
+            }
+        }
+
+        stage('Lint') {
+            steps {
+                dir('Frontend') {
+                    bat 'npm run lint'
                 }
             }
         }
@@ -37,6 +47,15 @@ pipeline {
                     echo 'React application build successful!'
                 }
             }
+        }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: 'Frontend/dist/**', fingerprint: true
+        }
+        failure {
+            echo 'Build failed! Check console output.'
         }
     }
 }
