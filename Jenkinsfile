@@ -5,32 +5,31 @@ pipeline {
     tools {
         nodejs 'NodeJS-22'
     }
-
-    stages {
-
-        stage('Checkout') {
+    
+    stage('Install Dependencies') {
             steps {
-                checkout scm
+                dir('frontend') {
+                    bat 'npm ci'
+                }
             }
         }
 
-        stage('Install Dependencies') {
-            steps {
-                bat 'npm ci'
-            }
-        }
-
-        stage('Build React Application') {
-            steps {
+    stage('Build React Application') {
+        steps {
+            dir('frontend') {
                 bat 'npm run build'
             }
         }
+    }
 
-        stage('Verify Build') {
-            steps {
+    stage('Verify Build') {
+        steps {
+            dir('frontend') {
                 bat 'if not exist dist\\index.html exit /b 1'
-                echo 'React production build successful!'
+                echo 'React build successful!'
             }
         }
+    }
+    
     }
 }
