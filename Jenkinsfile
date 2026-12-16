@@ -31,6 +31,13 @@ pipeline {
                 }
             }
         }
+        stage('Test') {
+            steps {
+                dir('Frontend') {
+                    bat 'npm test'
+                }
+            }
+        }
 
         stage('Build React Application') {
             steps {
