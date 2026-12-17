@@ -55,6 +55,16 @@ pipeline {
                 }
             }
         }
+        stage('Deploy') {
+            environment {
+                VERCEL_TOKEN      = credentials('vercel-token')
+                VERCEL_ORG_ID     = 'team_VQUBdwknK81bUeRamgtpWjrJ'
+                VERCEL_PROJECT_ID = 'prj_kcJp8bnKFA9uPxhGidvFqejXMJ0m'
+            }
+            steps {
+                bat 'npx vercel deploy --prod --yes --token=%VERCEL_TOKEN%'
+            }
+        }
     }
 
     post {
