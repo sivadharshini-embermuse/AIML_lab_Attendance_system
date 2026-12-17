@@ -4,6 +4,11 @@ import { useNavigate } from "react-router-dom";
 import ifet_logo from "../assets/IFET Logo.png";
 import AICC_logo from "../assets/AICC-logos_transparent-removebg-preview.png";
 import { supabase } from "../supabaseClient";
+import {
+  formatDurationHMS,
+  getISTDateAndTimestamp,
+  parseISTTimestamp,
+} from "../utils";
 
 
 const Home = () => {
@@ -20,13 +25,21 @@ const Home = () => {
     const [regNumber, setRegNumber] = useState(""); 
     const [regHistory, setRegHistory] = useState([]);
     const [systemNo, setSystemNo] = useState("");
+    const [submitting, setSubmitting] = useState(false);
     const systems = ["PC-01", "PC-02", "PC-03", "PC-04", "PC-05", "PC-06", "PC-07", "PC-08", "PC-09", "PC-10", "PC-11", "PC-12", "PC-13", "PC-14", "PC-15", "PC-16", "PC-17", "PC-18", "PC-19", "PC-20", "PC-21", "PC-22", "PC-23", "PC-24", "PC-25", "PC-26", "PC-27", "PC-28", "PC-29", "PC-30", "PC-31", "PC-32", "PC-33", "PC-34", "PC-35", "PC-36", "PC-37", "PC-38", "PC-39", "PC-40", "PC-41", "PC-42", "PC-43", "PC-44", "PC-45", "PC-46", "PC-47", "PC-48", "PC-49", "PC-50", "PC-51", "PC-52", "PC-53", "PC-54", "PC-55", "PC-56", "PC-57", "PC-58", "PC-59", "PC-60", "PC-61", "PC-62", "PC-63", "PC-64", "PC-65", "PC-66", "PC-67", "PC-68", "PC-69", "PC-70", "PC-71", "PC-72", "PC-73", "PC-74", "PC-75", "PC-76", "PC-77", "PC-78", "PC-79", "PC-80", "PC-81", "PC-82", "PC-83", "PC-84", "PC-85", "PC-86", "PC-87", "PC-88", "PC-89", "PC-90", "PC-91", "PC-92", "PC-93", "PC-94", "PC-95", "PC-96", "PC-97", "PC-98", "PC-99", "PC-100"];
     
     const handleSubmit = async (e) => {
       e.preventDefault();
+      if (submitting) return;
 
+      const trimmedRegNumber = String(regNumber).trim();
+      if (!trimmedRegNumber) {
+        alert("Please enter a valid register number.");
+        return;
+      }
+
+      setSubmitting(true);
       try {
-        const trimmedRegNumber = String(regNumber).trim();
         const { data: student, error: studentError } = await supabase
           .from('student')
           .select('student_name')
@@ -40,17 +53,20 @@ const Home = () => {
           return;
         }
 
-        const { data: openEntry } = await supabase
+        const { data: openEntry, error: openEntryError } = await supabase
           .from('entry')
           .select('*')
           .eq('reg_no', trimmedRegNumber)
           .eq('system_no', systemNo)
           .is('out_time', null)
+          .order('id', { ascending: false })
           .limit(1)
           .maybeSingle();
 
-        const nowIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-        const currentDate = new Date(nowIST);
+        if (openEntryError) throw openEntryError;
+
+        const now = new Date();
+        const { dateStr, timestampStr } = getISTDateAndTimestamp(now);
 
         if (!openEntry) {
           // CHECK-IN
@@ -60,29 +76,28 @@ const Home = () => {
               reg_no: trimmedRegNumber,
               name: student.student_name,
               system_no: systemNo,
-              in_time: currentDate.toISOString(),
-              date_: currentDate.toISOString().split("T")[0]
+              in_time: timestampStr,
+              date_: dateStr
             });
             
-          if(insertError) throw insertError;
+          if (insertError) throw insertError;
 
           navigate("/status", { state: { name: student.student_name, status: "Check-in", number: trimmedRegNumber, ttime: null } });
         } else {
           // CHECK-OUT
-          const inTime = new Date(openEntry.in_time);
-          const diffMs = currentDate - inTime;
-          // Format ms to HH:mm:ss
-          const totalTime = new Date(diffMs).toISOString().substring(11, 19);
+          const inTime = parseISTTimestamp(openEntry.in_time);
+          const diffMs = inTime ? now.getTime() - inTime.getTime() : 0;
+          const totalTime = formatDurationHMS(diffMs, { capAt24h: true });
 
           const { error: updateError } = await supabase
             .from('entry')
             .update({
-              out_time: currentDate.toISOString(),
+              out_time: timestampStr,
               total_time: totalTime
             })
             .eq('id', openEntry.id);
             
-          if(updateError) throw updateError;
+          if (updateError) throw updateError;
 
           navigate("/status", { state: { name: student.student_name, status: "Check-out", number: trimmedRegNumber, ttime: totalTime } });
         }
@@ -92,6 +107,8 @@ const Home = () => {
       } catch (error) {
         console.error("Error:", error);
         alert("Error during check-in/out: " + error.message);
+      } finally {
+        setSubmitting(false);
       }
     };
     return (
@@ -109,7 +126,6 @@ const Home = () => {
                     <input
                       type="text"
                       value={regNumber}
-                      minLength={12}
                       onChange={(e) => setRegNumber(e.target.value)}
                       list="reg-history"
                       placeholder="Register Number: (e.g.,421123107047)"
@@ -140,7 +156,9 @@ const Home = () => {
                       ))}
                     </select>
                     <br />
-                    <button className="subit" type="submit">Submit</button>
+                    <button className="subit" type="submit" disabled={submitting}>
+                      {submitting ? "Submitting..." : "Submit"}
+                    </button>
                   </form>
                 </section>
                 <img src={AICC_logo} alt="AICC logo" height="200px" />
@@ -175,13 +193,13 @@ const Home = () => {
                     y2="95.4804"
                     gradientUnits="userSpaceOnUse"
                   >
-                    <stop stop-color="#4abaf1"></stop>
-                    <stop offset="1" stop-color="#7ecaf6"></stop>
+                    <stop stopColor="#4abaf1"></stop>
+                    <stop offset="1" stopColor="#7ecaf6"></stop>
                   </linearGradient>
                 </defs>
               </svg>
               <svg
-                class="filePage"
+                className="filePage"
                 width="88"
                 height="99"
                 viewBox="0 0 88 99"
@@ -198,14 +216,14 @@ const Home = () => {
                     y2="160.5"
                     gradientUnits="userSpaceOnUse"
                   >
-                    <stop stop-color="white"></stop>
-                    <stop offset="1" stop-color="#686868"></stop>
+                    <stop stopColor="white"></stop>
+                    <stop offset="1" stopColor="#686868"></stop>
                   </linearGradient>
                 </defs>
               </svg>
 
               <svg
-                class="fileFront"
+                className="fileFront"
                 width="160"
                 height="79"
                 viewBox="0 0 160 79"
@@ -225,13 +243,13 @@ const Home = () => {
                     y2="82.8317"
                     gradientUnits="userSpaceOnUse"
                   >
-                    <stop stop-color="#40b3e9"></stop>
-                    <stop offset="1" stop-color="#47d8f1"></stop>
+                    <stop stopColor="#40b3e9"></stop>
+                    <stop offset="1" stopColor="#47d8f1"></stop>
                   </linearGradient>
                 </defs>
               </svg>
             </span>
-            <p class="text">upload Files</p>
+            <p className="text">upload Files</p>
           </button>
 
           </div>

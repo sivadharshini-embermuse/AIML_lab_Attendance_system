@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import * as XLSX from "xlsx";
 import { supabase } from "../supabaseClient";
+import {
+  formatDisplayIST,
+  formatDurationHMS,
+  getISTDateAndTimestamp,
+  parseDurationHMS,
+} from "../utils";
 import "./Home.css"
 
 function AdminDashboard() {
-
+  const navigate = useNavigate();
   const [data, setData] = useState(null);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const nowIST = new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" });
-        const todayStr = new Date(nowIST).toISOString().split("T")[0];
+        const { dateStr: todayStr } = getISTDateAndTimestamp();
 
         // Fetch today's entries
         const { data: entries, error } = await supabase
@@ -21,30 +28,28 @@ function AdminDashboard() {
 
         if (error) throw error;
 
-        const uniqueStudents = new Set(entries.map(e => e.reg_no)).size;
-        const activeStudents = entries.filter(e => !e.out_time).length;
-        const totalCheckouts = entries.filter(e => e.out_time).length;
+        const safeEntries = entries || [];
+        const uniqueStudents = new Set(safeEntries.map(e => e.reg_no)).size;
+        const activeStudents = safeEntries.filter(e => !e.out_time).length;
+        const totalCheckouts = safeEntries.filter(e => e.out_time).length;
 
         // Calculate Average Usage Time
         let totalMs = 0;
         let checkoutCount = 0;
-        entries.forEach(e => {
-          if (e.total_time) {
-            const parts = e.total_time.split(':');
-            totalMs += (parseInt(parts[0]) * 3600 + parseInt(parts[1]) * 60 + parseInt(parts[2])) * 1000;
+        safeEntries.forEach(e => {
+          const ms = parseDurationHMS(e.total_time);
+          if (ms !== null) {
+            totalMs += ms;
             checkoutCount++;
           }
         });
-        
-        let avgStr = "00:00:00";
-        if (checkoutCount > 0) {
-          const avgMs = totalMs / checkoutCount;
-          avgStr = new Date(avgMs).toISOString().substring(11, 19);
-        }
+
+        const avgStr =
+          checkoutCount > 0 ? formatDurationHMS(totalMs / checkoutCount) : "00:00:00";
 
         // Most Used Systems
         const systemCount = {};
-        entries.forEach(e => {
+        safeEntries.forEach(e => {
           systemCount[e.system_no] = (systemCount[e.system_no] || 0) + 1;
         });
 
@@ -62,6 +67,7 @@ function AdminDashboard() {
         });
       } catch (err) {
         console.error("Error fetching stats:", err);
+        setErrorMsg(err.message || "Failed to load dashboard stats.");
       }
     };
 
@@ -78,10 +84,10 @@ function AdminDashboard() {
       if (error) throw error;
 
       // Format dates for better readability
-      const formattedData = allEntries.map(e => ({
+      const formattedData = (allEntries || []).map(e => ({
         ...e,
-        in_time: new Date(e.in_time).toLocaleString(),
-        out_time: e.out_time ? new Date(e.out_time).toLocaleString() : 'Active'
+        in_time: formatDisplayIST(e.in_time),
+        out_time: e.out_time ? formatDisplayIST(e.out_time) : 'Active'
       }));
 
       const worksheet = XLSX.utils.json_to_sheet(formattedData);
@@ -91,9 +97,21 @@ function AdminDashboard() {
 
     } catch (err) {
       console.error("Error downloading excel:", err);
-      alert("Failed to download excel.");
+      alert("Failed to download excel: " + err.message);
     }
   };
+
+  if (errorMsg) {
+    return (
+      <div className="admin-dsb">
+        <h1 className="deptname">Lab Analytics Dashboard</h1>
+        <p style={{ color: "crimson", fontWeight: "bold" }}>Error: {errorMsg}</p>
+        <button onClick={() => navigate("/")} style={{ marginTop: "20px", padding: "10px 20px", cursor: "pointer" }}>
+          Back to Home
+        </button>
+      </div>
+    );
+  }
 
   if (!data) return <h2>Loading...</h2>;
 
@@ -116,9 +134,14 @@ function AdminDashboard() {
         <p>No usage data for today.</p>
       )}
 
-      <button onClick={downloadExcel} style={{ marginTop: '20px', padding: '10px 20px', cursor: 'pointer' }}>
-        Download All Entries (Excel)
-      </button>
+      <div style={{ display: 'flex', justifyContent: 'center', gap: '12px', marginTop: '20px' }}>
+        <button onClick={downloadExcel} style={{ padding: '10px 20px', cursor: 'pointer' }}>
+          Download All Entries (Excel)
+        </button>
+        <button onClick={() => navigate("/")} style={{ padding: '10px 20px', cursor: 'pointer' }}>
+          Back to Home
+        </button>
+      </div>
 
     </div>
   );
